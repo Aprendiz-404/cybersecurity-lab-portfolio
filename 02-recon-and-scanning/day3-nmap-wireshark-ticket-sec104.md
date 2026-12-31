@@ -61,3 +61,50 @@ Status: active
 ````
 
 - Lección operativa: comprobar el comportamiento de bypass entre Docker (`iptables`) y `ufw` en puertos publicados como `8080/tcp`.
+````
+*Puerto 8080 accesible desde fuera pero los demas puertos quedan filtrados.
+┌──(kali㉿linux)-[~]
+└─$ sudo nmap -sS -n -Pn -p 22,80,8080,10050,10051 10.10.10.20
+[sudo] contraseña para kali: 
+Starting Nmap 7.99 ( https://nmap.org ) at 2026-12-29 22:10 -0600
+Nmap scan report for 10.10.10.20
+Host is up (0.0036s latency).
+
+PORT      STATE    SERVICE
+22/tcp    open     ssh
+80/tcp    filtered http
+8080/tcp  open     http-proxy
+10050/tcp filtered zabbix-agent
+10051/tcp filtered zabbix-trapper
+MAC Address: 08:00:27:F2:E8:CC (Oracle VirtualBox virtual NIC)
+
+Nmap done: 1 IP address (1 host up) scanned in 2.18 seconds
+````
+````
+Respuesta 200 OK con curl
+┌──(kali㉿linux)-[~]
+└─$ curl -I http://10.10.10.20:8080/login.php
+HTTP/1.1 200 OK
+Date: Wed, 30 Dec 2026 04:29:06 GMT
+Server: Apache/2.4.25 (Debian)
+Set-Cookie: PHPSESSID=9tavnlq645cec2ck97sgf4vi44; path=/
+Expires: Tue, 23 Jun 2009 12:00:00 GMT
+Cache-Control: no-cache, must-revalidate
+Pragma: no-cache
+Set-Cookie: PHPSESSID=9tavnlq645cec2ck97sgf4vi44; path=/
+Set-Cookie: security=low
+Content-Type: text/html;charset=utf-8
+````
+````
+Reglas de iptables inyectadas por Docker
+server@server:~$ sudo iptables -t nat -L DOCKER -n -v
+Chain DOCKER (2 references)
+ pkts bytes target     prot opt in     out     source               destination         
+    2   104 DNAT       6    --  !docker0 *       0.0.0.0/0            10.10.10.20          tcp dpt:8080 to:172.17.0.2:80
+server@server:~$ 
+server@server:~$ sudo iptables -L DOCKER -n -v
+Chain DOCKER (1 references)
+ pkts bytes target     prot opt in     out     source               destination         
+    2   104 ACCEPT     6    --  !docker0 docker0  0.0.0.0/0            172.17.0.2           tcp dpt:80
+    0     0 DROP       0    --  !docker0 docker0  0.0.0.0/0            0.0.0.0/0           
+````
